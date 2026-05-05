@@ -1,0 +1,285 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AI Video Analyst (Voice + Text Enabled)</title>
+    <style>
+        html, body {
+            height: 100%; margin: 0; overflow: hidden;
+        }
+        body {
+            font-family: "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+            display: flex; flex-direction: column;
+            color: #E0E0E0;
+            background: radial-gradient(at top left, #000000 0%, #1a0028 100%);
+            position: relative;
+        }
+
+        /* Floating Snowflakes */
+        .snowflake {
+            position: absolute; background-color: white; border-radius: 50%;
+            opacity: 0.8; pointer-events: none; z-index: -1;
+            animation: snowfall linear infinite;
+        }
+        @keyframes snowfall {
+            0% { transform: translateY(-10vh); opacity: 0; }
+            10% { opacity: 0.8; }
+            100% { transform: translateY(110vh); opacity: 0; }
+        }
+
+        h1 {
+            text-align: center;
+            color: #c29fff; text-shadow: 0 0 10px rgba(147, 112, 219, 0.7);
+            margin: 10px 0;
+            flex-shrink: 0;
+        }
+
+        .main-layout {
+            display: flex;
+            flex: 1;
+            width: 100%;
+            overflow: hidden;
+        }
+
+        /* Fullscreen Video Area */
+        .video-container {
+            flex: 2;
+            display: flex; justify-content: center; align-items: center;
+            background-color: rgba(0, 0, 0, 0.8);
+            border-right: 2px solid rgba(147, 112, 219, 0.3);
+            position: relative;
+        }
+        #video-stream {
+            width: 100%; height: 100%;
+            object-fit: cover;
+            border-radius: 0;
+        }
+
+        /* Question Tab (Chat-like interface) */
+        .qa-area-slab {
+            flex: 1;
+            display: flex; flex-direction: column;
+            background-color: rgba(0, 0, 0, 0.7);
+            box-shadow: -5px 0 20px rgba(147, 112, 219, 0.3);
+            padding: 15px;
+        }
+
+        #response-area {
+            flex-grow: 1;
+            overflow-y: auto;
+            font-size: 1.05em;
+            color: #F0F0F0;
+            background-color: rgba(255, 255, 255, 0.05);
+            border-radius: 8px;
+            padding: 10px;
+            margin-bottom: 10px;
+        }
+        #response-area p {
+            margin: 8px 0;
+        }
+
+        #status {
+            font-style: italic;
+            color: #BEBEBE;
+            font-size: 1.1em;
+            text-align: center;
+            padding: 8px;
+            border: 1px dashed #7A7A7A;
+            border-radius: 8px;
+            background-color: rgba(255, 255, 255, 0.05);
+            transition: all 0.3s;
+            margin-bottom: 10px;
+        }
+        #status.recording {
+            color: #FF69B4; border-color: #FF69B4;
+            background-color: rgba(255, 105, 180, 0.1);
+        }
+        #status.processing {
+            color: #87CEEB; border-color: #87CEEB;
+            background-color: rgba(135, 206, 235, 0.1);
+        }
+
+        /* Text Input Area */
+        .input-area {
+            display: flex;
+            gap: 10px;
+        }
+        #text-input {
+            flex: 1;
+            padding: 8px 12px;
+            border-radius: 8px;
+            border: none;
+            background-color: rgba(255, 255, 255, 0.1);
+            color: #fff;
+            font-size: 1em;
+        }
+        #text-input::placeholder {
+            color: #aaa;
+        }
+        button {
+            padding: 8px 14px;
+            border: none;
+            border-radius: 8px;
+            cursor: pointer;
+            background: linear-gradient(135deg, #6a0dad, #9b4de0);
+            color: white;
+            font-weight: bold;
+            transition: background 0.3s;
+        }
+        button:hover {
+            background: linear-gradient(135deg, #9b4de0, #b084f2);
+        }
+
+        @media (max-width: 900px) {
+            .main-layout {
+                flex-direction: column;
+            }
+            .video-container, .qa-area-slab {
+                flex: none;
+                width: 100%;
+                height: 50%;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div id="snowflake-container"></div>
+    <h1>AI Video Analyst 🎙️ (Text + Voice)</h1>
+
+    <div class="main-layout">
+        <!-- Fullscreen Video Section -->
+        <div class="video-container">
+            <img id="video-stream" src="" alt="Live video stream">
+        </div>
+
+        <!-- Question & Response Panel -->
+        <div class="qa-area-slab">
+            <p id="status">Hold [Spacebar] to ask via Voice or Type Below ⬇️</p>
+            <div id="response-area"><p>Responses will appear here...</p></div>
+            <div class="input-area">
+                <input type="text" id="text-input" placeholder="Type your question..." />
+                <button id="ask-btn">Ask</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // --- Snowflake Background ---
+        const snowflakeContainer = document.getElementById('snowflake-container');
+        for (let i = 0; i < 50; i++) {
+            const snowflake = document.createElement('div');
+            snowflake.classList.add('snowflake');
+            snowflake.style.width = `${Math.random() * 5 + 2}px`;
+            snowflake.style.height = snowflake.style.width;
+            snowflake.style.left = `${Math.random() * 100}vw`;
+            snowflake.style.animationDuration = `${Math.random() * 10 + 5}s`;
+            snowflake.style.animationDelay = `${Math.random() * -10}s`;
+            snowflakeContainer.appendChild(snowflake);
+        }
+
+        // --- DOM Elements ---
+        const videoStream = document.getElementById('video-stream');
+        const statusP = document.getElementById('status');
+        const responseArea = document.getElementById('response-area');
+        const textInput = document.getElementById('text-input');
+        const askBtn = document.getElementById('ask-btn');
+        let isRecording = false;
+
+        // --- WebSocket Video Stream ---
+        const wsProtocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+        const ws = new WebSocket(`${wsProtocol}//${window.location.host}/ws/video`);
+        ws.onmessage = (event) => {
+            videoStream.src = `data:image/jpeg;base64,${event.data}`;
+        };
+
+        // --- Voice Recognition Setup ---
+        const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+        const recognition = SpeechRecognition ? new SpeechRecognition() : null;
+        if (recognition) {
+            recognition.continuous = false;
+            recognition.interimResults = false;
+            recognition.onresult = (e) => handleQuestion(e.results[0][0].transcript);
+        } else {
+            statusP.textContent = "Browser does not support voice recognition.";
+        }
+
+        // --- Handle Question (Both Voice & Text) ---
+        async function handleQuestion(questionText) {
+            if (!questionText) return;
+            statusP.textContent = 'Processing...';
+            statusP.classList.add('processing');
+
+            const userMsg = document.createElement('p');
+            userMsg.innerHTML = `<strong>You:</strong> ${questionText}`;
+            responseArea.appendChild(userMsg);
+            responseArea.scrollTop = responseArea.scrollHeight;
+
+            try {
+                const response = await fetch('/ask', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ question: questionText })
+                });
+                const data = await response.json();
+                const formatted = data.answer.replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>');
+
+                const aiMsg = document.createElement('p');
+                aiMsg.innerHTML = `<strong>AI:</strong> ${formatted}`;
+                responseArea.appendChild(aiMsg);
+                responseArea.scrollTop = responseArea.scrollHeight;
+
+                const utterance = new SpeechSynthesisUtterance(data.answer);
+                window.speechSynthesis.speak(utterance);
+            } catch (err) {
+                console.error(err);
+                responseArea.innerHTML += `<p style="color:red;"><strong>Error:</strong> Unable to fetch answer.</p>`;
+            } finally {
+                statusP.textContent = 'Hold [Spacebar] to ask via Voice or Type Below ⬇️';
+                statusP.classList.remove('processing');
+                textInput.value = '';
+            }
+        }
+
+        // --- Spacebar Voice Activation ---
+       window.addEventListener('keydown', (e) => {
+    const isTyping = document.activeElement === textInput;
+
+    // 🎙️ Start voice recognition only when not typing in the input box
+    if (e.code === 'Space' && !isTyping && !isRecording && recognition) {
+        e.preventDefault();
+        isRecording = true;
+        recognition.start();
+        statusP.textContent = '🎙️ Listening... Release to send';
+        statusP.classList.add('recording');
+    }
+
+    // 🖋️ Send question when Enter key is pressed inside the text box
+    if (e.key === 'Enter' && isTyping) {
+        e.preventDefault();
+        handleQuestion(textInput.value.trim());
+    }
+});
+
+window.addEventListener('keyup', (e) => {
+    const isTyping = document.activeElement === textInput;
+
+    // 🎙️ Stop voice recognition on spacebar release (only if not typing)
+    if (e.code === 'Space' && !isTyping && isRecording && recognition) {
+        e.preventDefault();
+        isRecording = false;
+        recognition.stop();
+        statusP.classList.remove('recording');
+    }
+});
+
+        // --- Text Ask Button ---
+        askBtn.addEventListener('click', () => handleQuestion(textInput.value.trim()));
+
+        // --- Microphone Access ---
+        navigator.mediaDevices.getUserMedia({ audio: true }).catch(() => {
+            statusP.innerHTML = "Microphone access is needed for voice questions.";
+        });
+    </script>
+</body>
+</html>

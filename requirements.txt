@@ -1,0 +1,16 @@
+# Web Framework
+fastapi
+uvicorn[standard]
+websockets
+
+# CV and Image Processing
+opencv-python
+numpy
+Pillow
+
+# AI / ML Frameworks
+torch
+transformers
+ultralytics
+accelerate
+bitsandbytes
